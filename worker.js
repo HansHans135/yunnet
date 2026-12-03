@@ -14,6 +14,9 @@ const HELP = `yunnet - 雲科網路固定 IP 快速設定
 macOS / Linux:
   curl -fsSL https://yn.hans0805.me | bash
 
+Windows (cmd):
+  curl -fsSL https://yn.hans0805.me | cmd
+
 Windows (PowerShell):
   irm https://yn.hans0805.me | iex
 `;
@@ -39,6 +42,7 @@ export default {
 pre{background:#f2f2f2;padding:.8em 1em;border-radius:6px;overflow-x:auto}</style>
 <h1>yunnet</h1><p>雲科網路固定 IP 快速設定</p>
 <h3>macOS / Linux</h3><pre>curl -fsSL https://yn.hans0805.me | bash</pre>
+<h3>Windows（cmd）</h3><pre>curl -fsSL https://yn.hans0805.me | cmd</pre>
 <h3>Windows（PowerShell）</h3><pre>irm https://yn.hans0805.me | iex</pre>
 <p><a href="https://github.com/${REPO}">GitHub</a></p>`;
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });

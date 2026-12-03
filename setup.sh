@@ -1,6 +1,13 @@
-#!/usr/bin/env bash
+: <<'::CMD'
+@echo off
+echo Opening admin PowerShell window...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-NoExit','-Command','irm https://yn.hans0805.me/ps1 | iex'"
+exit
+::CMD
+# ↑ 上面是給 Windows cmd 用的（curl ... | cmd），bash 會當成 heredoc 略過
 # yunnet - 雲科網路固定 IP 快速設定 (macOS / Linux)
-# 用法: curl -fsSL https://yn.hans0805.me | bash
+# 用法: curl -fsSL https://yn.hans0805.me | bash        (macOS / Linux)
+#       curl -fsSL https://yn.hans0805.me | cmd         (Windows cmd)
 
 PREFIX="140.125"
 MASK="255.255.255.0"
