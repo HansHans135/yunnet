@@ -10,7 +10,7 @@
 ## macOS / Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/HansHans135/yunnet/main/setup.sh | sudo bash
+curl -fsSL https://yn.hans0805.me | bash
 ```
 
 Linux 會依序使用 NetworkManager（nmcli）→ netplan → `ip` 指令（暫時性，重開機失效）。
@@ -18,7 +18,16 @@ Linux 會依序使用 NetworkManager（nmcli）→ netplan → `ip` 指令（暫
 ## Windows（PowerShell）
 
 ```powershell
-irm https://raw.githubusercontent.com/HansHans135/yunnet/main/setup.ps1 | iex
+irm https://yn.hans0805.me | iex
 ```
 
 非系統管理員時會自動跳出 UAC 提權後重新執行。
+
+## 部署（Cloudflare Worker）
+
+`worker.js` 依 User-Agent 回傳腳本：PowerShell → `setup.ps1`，curl / wget → `setup.sh`，瀏覽器 → 說明頁。
+也可以直接用 `/sh`、`/ps1` 指定。腳本內容從本 repo 的 `main` 分支讀取（快取 5 分鐘）。
+
+```bash
+npx wrangler deploy
+```

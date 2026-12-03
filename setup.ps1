@@ -1,7 +1,7 @@
 # yunnet - 雲科網路固定 IP 快速設定 (Windows)
-# 用法（PowerShell）: irm https://raw.githubusercontent.com/HansHans135/yunnet/main/setup.ps1 | iex
+# 用法（PowerShell）: irm https://yn.hans0805.me | iex
 
-$ScriptUrl = 'https://raw.githubusercontent.com/HansHans135/yunnet/main/setup.ps1'
+$ScriptUrl = 'https://yn.hans0805.me/ps1'
 $Prefix = '140.125'
 $Mask   = '255.255.255.0'
 $Dns1   = '140.125.252.1'

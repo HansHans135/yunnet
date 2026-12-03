@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # yunnet - 雲科網路固定 IP 快速設定 (macOS / Linux)
-# 用法: curl -fsSL https://raw.githubusercontent.com/HansHans135/yunnet/main/setup.sh | sudo bash
+# 用法: curl -fsSL https://yn.hans0805.me | bash
 
 PREFIX="140.125"
 MASK="255.255.255.0"
@@ -17,7 +17,15 @@ fi
 die() { printf '\033[31m錯誤：%s\033[0m\n' "$*" >"$TTY"; exit 1; }
 say() { printf '%s\n' "$*" >"$TTY"; }
 
-[ "$(id -u)" -eq 0 ] || die "請用 sudo 執行，例如：curl -fsSL <網址> | sudo bash"
+SCRIPT_URL="https://yn.hans0805.me/sh"
+if [ "$(id -u)" -ne 0 ]; then
+  command -v sudo >/dev/null 2>&1 || die "需要 root 權限，請切換成 root 後再執行"
+  say "需要系統管理員權限，請輸入密碼..."
+  if [ -f "${BASH_SOURCE[0]:-}" ]; then
+    exec sudo bash "${BASH_SOURCE[0]}" <"$TTY"
+  fi
+  exec sudo bash -c "curl -fsSL '$SCRIPT_URL' | bash" <"$TTY"
+fi
 
 OS="$(uname -s)"
 

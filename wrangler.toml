@@ -1,0 +1,7 @@
+name = "yunnet"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "yn.hans0805.me", custom_domain = true }
+]
