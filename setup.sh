@@ -142,12 +142,36 @@ out "  ${GRY}輸入後兩段，例如 12.34${R}\n\n"
 
 valid_octet() { [[ "$1" =~ ^[0-9]{1,3}$ ]] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
 
+# 逐字輸入：第三段滿 3 位數自動補「.」，只接受數字、「.」、退格、Enter
+read_ip() {
+  local c rest
+  IPBUF=""
+  while true; do
+    out "\r${CLR}  ${CYN}${B}❯${R} ${B}${PREFIX}.${R}${CYN}${IPBUF}${R}"
+    IFS= read -rsn1 c <"$TTY"
+    case "$c" in
+      "") out "\n"; return ;;
+      [0-9])
+        if [[ "$IPBUF" == *.* ]]; then
+          rest="${IPBUF##*.}"
+          [ ${#rest} -lt 3 ] && IPBUF="$IPBUF$c"
+        elif [ ${#IPBUF} -ge 3 ]; then
+          IPBUF="$IPBUF.$c"
+        else
+          IPBUF="$IPBUF$c"
+          [ ${#IPBUF} -eq 3 ] && IPBUF="$IPBUF."
+        fi ;;
+      .) [[ "$IPBUF" != *.* ]] && [ -n "$IPBUF" ] && IPBUF="$IPBUF." ;;
+      $'\x7f'|$'\b') IPBUF="${IPBUF%?}" ;;
+      $'\x1b') IFS= read -rsn2 -t 1 rest <"$TTY" ;;   # 忽略方向鍵等
+    esac
+  done
+}
+
 ERR=0
 while true; do
-  out "  ${CYN}${B}❯${R} ${B}${PREFIX}.${R}${CYN}"
-  IFS= read -r tail <"$TTY"
-  out "$R"
-  tail="$(printf '%s' "$tail" | tr -d '[:space:]')"
+  read_ip
+  tail="$IPBUF"
   a="${tail%%.*}"; b="${tail#*.}"
   if [ "$a" != "$tail" ] && valid_octet "$a" 0 255 && valid_octet "$b" 1 253; then
     a=$((10#$a)); b=$((10#$b))
@@ -160,6 +184,7 @@ done
 
 IP="$PREFIX.$a.$b"
 GW="$PREFIX.$a.254"
+[[ "$IP" =~ ^140\.125\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || die "IP 格式異常：$IP"
 clear_up $((6 + ERR))
 ok "IP  " "$IP"
 

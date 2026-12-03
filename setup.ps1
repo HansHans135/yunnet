@@ -105,10 +105,36 @@ $stepTop = [Console]::CursorTop
 Step 2 '輸入 IP'
 W '  輸入後兩段，例如 12.34' DarkGray
 W ''
+# 逐字輸入：第三段滿 3 位數自動補「.」，只接受數字、「.」、退格、Enter
+function Read-IpTail {
+    $buf = ''
+    $row = [Console]::CursorTop
+    while ($true) {
+        [Console]::SetCursorPosition(0, $row)
+        W '  ＞ ' Cyan -n; W "$Prefix." White -n; W $buf Cyan -n
+        $col = [Console]::CursorLeft
+        [Console]::Write(' ' * 8); [Console]::SetCursorPosition($col, $row)
+        $k = [Console]::ReadKey($true)
+        $ch = $k.KeyChar
+        if ($k.Key -eq 'Enter') { W ''; return $buf }
+        elseif ($k.Key -eq 'Backspace') { if ($buf.Length -gt 0) { $buf = $buf.Substring(0, $buf.Length - 1) } }
+        elseif ($ch -match '^[0-9]$') {
+            if ($buf.Contains('.')) {
+                if ($buf.Split('.')[1].Length -lt 3) { $buf += $ch }
+            } elseif ($buf.Length -ge 3) {
+                $buf += ".$ch"
+            } else {
+                $buf += $ch
+                if ($buf.Length -eq 3) { $buf += '.' }
+            }
+        }
+        elseif ($ch -eq '.') { if ($buf.Length -gt 0 -and -not $buf.Contains('.')) { $buf += '.' } }
+    }
+}
+
 $inputTop = [Console]::CursorTop
 while ($true) {
-    W '  ＞ ' Cyan -n; W "$Prefix." White -n
-    $tail = ([Console]::ReadLine() + '').Trim()
+    $tail = Read-IpTail
     if ($tail -match '^(\d{1,3})\.(\d{1,3})$') {
         $c = [int]$Matches[1]; $d = [int]$Matches[2]
         if ($c -le 255 -and $d -ge 1 -and $d -le 253) { break }
