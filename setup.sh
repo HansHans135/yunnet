@@ -21,13 +21,23 @@ if [ ! -r "$TTY" ]; then
   exit 1
 fi
 
-die() { printf '\033[31m錯誤：%s\033[0m\n' "$*" >"$TTY"; exit 1; }
-say() { printf '%s\n' "$*" >"$TTY"; }
+# ---------- 樣式 ----------
+R=$'\033[0m'; B=$'\033[1m'; D=$'\033[2m'
+RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; CYN=$'\033[36m'; GRY=$'\033[90m'
+CLR=$'\033[2K'; UP=$'\033[1A'
+
+out()  { printf '%b' "$*" >"$TTY"; }
+say()  { printf '%s\n' "$*" >"$TTY"; }
+die()  { out "\n  ${RED}${B}✘${R} ${RED}$*${R}\n\n"; exit 1; }
+ok()   { out "  ${GRN}✔${R} ${D}$1${R}  ${B}$2${R}\n"; }
+warn() { out "  ${YEL}!${R} $*\n"; }
+step() { out "\n  ${CYN}${B}步驟 $1${R}${GRY}/3${R}  ${B}$2${R}\n  ${GRY}──────────────────────────────────────${R}\n"; }
+clear_up() { local n=$1; while [ "$n" -gt 0 ]; do out "${UP}\r${CLR}"; n=$((n - 1)); done; }
 
 SCRIPT_URL="https://yn.hans0805.me/sh"
 if [ "$(id -u)" -ne 0 ]; then
   command -v sudo >/dev/null 2>&1 || die "需要 root 權限，請切換成 root 後再執行"
-  say "需要系統管理員權限，請輸入密碼..."
+  out "\n  ${YEL}需要系統管理員權限，請輸入電腦密碼${R}\n\n"
   if [ -f "${BASH_SOURCE[0]:-}" ]; then
     exec sudo bash "${BASH_SOURCE[0]}" <"$TTY"
   fi
@@ -36,9 +46,18 @@ fi
 
 OS="$(uname -s)"
 
+# ---------- 標題 ----------
+out '\033[2J\033[H'
+out "\n"
+out "  ${CYN}${B}╭─────────────────────────────╮${R}\n"
+out "  ${CYN}${B}│${R}   ${B}Y U N N E T${R}               ${CYN}${B}│${R}\n"
+out "  ${CYN}${B}│${R}   ${GRY}YunTech Static IP Setup${R}   ${CYN}${B}│${R}\n"
+out "  ${CYN}${B}╰─────────────────────────────╯${R}\n"
+out "  ${GRY}雲科網路固定 IP 快速設定${R}\n"
+
 # ---------- 收集網卡清單 ----------
-# 陣列: NAMES(顯示用) DEVS(裝置名) MACS SERVICES(macOS 網路服務名)
-NAMES=(); DEVS=(); MACS=(); SERVICES=()
+# 陣列: NAMES(顯示用) DEVS(裝置名) MACS UPS(是否連線) SERVICES(macOS 網路服務名)
+NAMES=(); DEVS=(); MACS=(); UPS=(); SERVICES=()
 
 if [ "$OS" = "Darwin" ]; then
   svc=""
@@ -49,10 +68,11 @@ if [ "$OS" = "Darwin" ]; then
       "(Hardware Port:"*)
         dev="$(printf '%s' "$line" | sed -n 's/.*Device: \([^)]*\)).*/\1/p')"
         [ -z "$dev" ] && continue
-        mac="$(ifconfig "$dev" 2>/dev/null | awk '/ether /{print $2; exit}')"
-        [ -z "$mac" ] && mac="--"
+        info="$(ifconfig "$dev" 2>/dev/null)"
+        mac="$(printf '%s\n' "$info" | awk '/ether /{print $2; exit}')"
+        up=0; printf '%s' "$info" | grep -q 'status: active' && up=1
         svc_clean="${svc#\*}"   # 停用的服務前面會有 *
-        NAMES+=("$svc_clean ($dev)"); DEVS+=("$dev"); MACS+=("$mac"); SERVICES+=("$svc_clean")
+        NAMES+=("$svc_clean ($dev)"); DEVS+=("$dev"); MACS+=("${mac:---}"); UPS+=("$up"); SERVICES+=("$svc_clean")
         ;;
     esac
   done < <(networksetup -listnetworkserviceorder)
@@ -62,34 +82,37 @@ elif [ "$OS" = "Linux" ]; then
     [ "$dev" = "lo" ] && continue
     [ -e "$p/device" ] || case "$dev" in en*|eth*|wl*) ;; *) continue ;; esac
     mac="$(cat "$p/address" 2>/dev/null)"
-    state="$(cat "$p/operstate" 2>/dev/null)"
-    NAMES+=("$dev [$state]"); DEVS+=("$dev"); MACS+=("${mac:---}"); SERVICES+=("")
+    up=0; [ "$(cat "$p/operstate" 2>/dev/null)" = "up" ] && up=1
+    NAMES+=("$dev"); DEVS+=("$dev"); MACS+=("${mac:---}"); UPS+=("$up"); SERVICES+=("")
   done
 else
-  die "不支援的系統：$OS（Windows 請使用 setup.ps1）"
+  die "不支援的系統：$OS"
 fi
 
 COUNT=${#DEVS[@]}
 [ "$COUNT" -gt 0 ] || die "找不到任何網卡"
 
-# ---------- 上下鍵選單 ----------
+# ---------- 步驟 1：選擇網卡 ----------
+step 1 "選擇網卡"
+out "  ${GRY}↑/↓ 移動   Enter 確認${R}\n\n"
+
 SEL=0
 draw_menu() {
-  local i
+  local i dot
   for ((i = 0; i < COUNT; i++)); do
+    if [ "${UPS[$i]}" = 1 ]; then dot="${GRN}●${R}"; else dot="${GRY}○${R}"; fi
     if [ "$i" -eq "$SEL" ]; then
-      printf '\033[2K\033[7m > %-32s %s \033[0m\n' "${NAMES[$i]}" "${MACS[$i]}" >"$TTY"
+      out "${CLR}  ${CYN}${B}❯${R} ${dot} ${CYN}${MACS[$i]}${R}   ${B}${NAMES[$i]}${R}\n"
     else
-      printf '\033[2K   %-32s %s\n' "${NAMES[$i]}" "${MACS[$i]}" >"$TTY"
+      out "${CLR}    ${dot} ${GRY}${MACS[$i]}   ${NAMES[$i]}${R}\n"
     fi
   done
+  out "\n${CLR}  ${GRY}${GRN}●${GRY} 已連線   ○ 未連線${R}\n"
 }
+MENU_LINES=$((COUNT + 2))
 
-say ""
-say "請用 ↑/↓ 選擇網卡，Enter 確認："
-say ""
-printf '\033[?25l' >"$TTY"            # 隱藏游標
-trap 'printf "\033[?25h" >"$TTY"' EXIT
+out '\033[?25l'
+trap 'out "\033[?25h"' EXIT
 draw_menu
 while true; do
   IFS= read -rsn1 key <"$TTY"
@@ -103,49 +126,67 @@ while true; do
   elif [ "$key" = "j" ]; then SEL=$(( (SEL + 1) % COUNT ))
   elif [ -z "$key" ]; then break
   fi
-  printf '\033[%dA' "$COUNT" >"$TTY"
+  out "\033[${MENU_LINES}A"
   draw_menu
 done
-printf '\033[?25h' >"$TTY"
+out '\033[?25h'
 
 DEV="${DEVS[$SEL]}"
 SERVICE="${SERVICES[$SEL]}"
-say ""
-say "已選擇：${NAMES[$SEL]}  ${MACS[$SEL]}"
+clear_up $((MENU_LINES + 4))
+ok "網卡" "${NAMES[$SEL]}  ${GRY}${MACS[$SEL]}${R}"
 
-# ---------- 輸入 IP ----------
+# ---------- 步驟 2：輸入 IP ----------
+step 2 "輸入 IP"
+out "  ${GRY}輸入後兩段，例如 12.34${R}\n\n"
+
 valid_octet() { [[ "$1" =~ ^[0-9]{1,3}$ ]] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
 
+ERR=0
 while true; do
-  printf '請輸入 IP 後兩段 %s.' "$PREFIX" >"$TTY"
+  out "  ${CYN}${B}❯${R} ${B}${PREFIX}.${R}${CYN}"
   IFS= read -r tail <"$TTY"
+  out "$R"
   tail="$(printf '%s' "$tail" | tr -d '[:space:]')"
   a="${tail%%.*}"; b="${tail#*.}"
   if [ "$a" != "$tail" ] && valid_octet "$a" 0 255 && valid_octet "$b" 1 253; then
     a=$((10#$a)); b=$((10#$b))
     break
   fi
-  say "格式錯誤，請輸入像 12.34 這樣的格式（第四段 1-253）"
+  clear_up $((1 + ERR))
+  out "  ${RED}✘ 「${tail}」格式不對，請輸入像 12.34（第三段 0-255、第四段 1-253）${R}\n"
+  ERR=1
 done
 
 IP="$PREFIX.$a.$b"
 GW="$PREFIX.$a.254"
+clear_up $((6 + ERR))
+ok "IP  " "$IP"
 
-say ""
-say "  網卡    : $DEV"
-say "  IP      : $IP/$CIDR ($MASK)"
-say "  Gateway : $GW"
-say "  DNS     : $DNS1, $DNS2"
-printf '確定要套用嗎？[Y/n] ' >"$TTY"
+# ---------- 步驟 3：確認 ----------
+step 3 "確認設定"
+out "\n"
+out "    ${GRY}網卡${R}       ${B}$DEV${R}\n"
+out "    ${GRY}IP${R}         ${B}${CYN}$IP${R}${GRY}/$CIDR${R}\n"
+out "    ${GRY}遮罩${R}       $MASK\n"
+out "    ${GRY}Gateway${R}    $GW\n"
+out "    ${GRY}DNS${R}        $DNS1\n"
+out "               $DNS2\n"
+out "\n"
+out "  ${B}套用設定？${R} ${GRY}[Y/n]${R} "
 IFS= read -r ans <"$TTY"
-case "$ans" in n|N|no|NO) say "已取消"; exit 0 ;; esac
+case "$ans" in n|N|no|NO) out "\n  ${GRY}已取消，沒有變更任何設定${R}\n\n"; exit 0 ;; esac
+
+out "\n  ${CYN}⋯${R} 正在套用設定...\n"
 
 # ---------- 套用 ----------
 if [ "$OS" = "Darwin" ]; then
+  METHOD="networksetup"
   networksetup -setmanual "$SERVICE" "$IP" "$MASK" "$GW" || die "設定 IP 失敗"
   networksetup -setdnsservers "$SERVICE" "$DNS1" "$DNS2" || die "設定 DNS 失敗"
 
 elif command -v nmcli >/dev/null 2>&1 && nmcli -t general status >/dev/null 2>&1; then
+  METHOD="NetworkManager"
   CON="$(nmcli -g GENERAL.CONNECTION device show "$DEV" 2>/dev/null)"
   if [ -z "$CON" ] || [ "$CON" = "--" ]; then
     CON="$(nmcli -t -f NAME,DEVICE connection show | awk -F: -v d="$DEV" '$2==d{print $1; exit}')"
@@ -163,6 +204,7 @@ elif command -v nmcli >/dev/null 2>&1 && nmcli -t general status >/dev/null 2>&1
   nmcli connection up "$CON" >/dev/null || die "啟用連線失敗"
 
 elif command -v netplan >/dev/null 2>&1 && [ -d /etc/netplan ]; then
+  METHOD="netplan"
   F=/etc/netplan/99-yunnet-$DEV.yaml
   cat >"$F" <<EOF
 network:
@@ -178,10 +220,10 @@ network:
         addresses: [$DNS1, $DNS2]
 EOF
   chmod 600 "$F"
-  netplan apply || die "netplan apply 失敗（設定檔：$F）"
+  netplan apply >/dev/null 2>&1 || die "netplan apply 失敗（設定檔：$F）"
 
 else
-  say "找不到 NetworkManager / netplan，改用 ip 指令（重開機後會失效）"
+  METHOD="ip 指令，重開機後會失效"
   ip addr flush dev "$DEV"
   ip addr add "$IP/$CIDR" dev "$DEV" || die "設定 IP 失敗"
   ip link set "$DEV" up
@@ -189,4 +231,16 @@ else
   printf 'nameserver %s\nnameserver %s\n' "$DNS1" "$DNS2" >/etc/resolv.conf
 fi
 
-printf '\033[32m完成！%s 已設定為 %s\033[0m\n' "$DEV" "$IP" >"$TTY"
+# ---------- 結果 ----------
+clear_up 1
+ok "套用" "${GRY}($METHOD)${R}"
+
+if [ "$OS" = "Darwin" ]; then PING="ping -c 1 -t 2"; else PING="ping -c 1 -W 2"; fi
+sleep 1
+if $PING "$GW" >/dev/null 2>&1; then
+  ok "連線" "Gateway $GW 回應正常"
+else
+  warn "${YEL}Gateway $GW 沒有回應，請確認網路線或 IP 是否正確${R}"
+fi
+
+out "\n  ${GRN}${B}完成！${R} ${B}$DEV${R} 已設定為 ${CYN}${B}$IP${R}\n\n"
